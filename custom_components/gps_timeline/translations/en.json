@@ -88,7 +88,6 @@
     },
     "stale_timeline_data": {
       "title": "Archived GPS Timeline data for {entity_id}",
-      "description": "The GPS Timeline tracker for `{entity_id}` was removed, but its archived location history and companion states are still stored in the database and are not displayed anywhere. Use the confirm button to decide whether to delete the data permanently or keep it. Keeping it is safe: the archive stays in the database and can be attached again when the subject is added to GPS Timeline again.",
       "fix_flow": {
         "step": {
           "confirm": {
@@ -99,11 +98,11 @@
             },
             "data_description": {
               "delete_data": "Leave this off to keep the archived data (recommended)."
-            },
-            "error": {
-              "purge_failed": "The database could not be written (it may be locked by another process). Nothing was deleted; try again."
             }
           }
+        },
+        "error": {
+          "purge_failed": "The database could not be written (it may be locked by another process). Nothing was deleted; try again."
         }
       }
     }

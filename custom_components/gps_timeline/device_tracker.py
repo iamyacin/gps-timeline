@@ -72,6 +72,11 @@ class GPSTimelineTrackerEntity(TrackerEntity):
         )
         self.async_write_ha_state()
 
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Opt in to in-place entity ID changes on Home Assistant 2026.11+."""
+        super().async_entity_id_changed(old_entity_id)
+
     def _apply_point(self, point: dict[str, Any] | None) -> None:
         self._point = point
         if point is None:

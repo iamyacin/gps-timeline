@@ -1,12 +1,13 @@
 from pathlib import Path
 import sqlite3
 
+from homeassistant.components.device_tracker import DATA_COMPONENT
 from homeassistant.helpers import (
     entity_registry as er,
     issue_registry as ir,
 )
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.gps_timeline.const import (
     CONF_ACCURACY_THRESHOLD,
@@ -89,6 +90,21 @@ async def test_exposed_entity_follows_source(hass):
     exposed = hass.states.get("device_tracker.gps_timeline_phone_timeline")
     assert exposed.state == "not_home"
     assert exposed.attributes["latitude"] == 49.5
+
+
+async def test_exposed_entity_rename_updates_in_place(hass):
+    await setup_entry(hass)
+    old_entity_id = "device_tracker.gps_timeline_phone_timeline"
+    new_entity_id = "device_tracker.phone_history"
+    component = hass.data[DATA_COMPONENT]
+    entity = component.get_entity(old_entity_id)
+    assert entity is not None
+
+    er.async_get(hass).async_update_entity(old_entity_id, new_entity_id=new_entity_id)
+    await hass.async_block_till_done()
+
+    assert component.get_entity(old_entity_id) is None
+    assert component.get_entity(new_entity_id) is entity
 
 
 async def test_accuracy_filter(hass):

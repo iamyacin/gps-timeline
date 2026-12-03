@@ -6,15 +6,26 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  hacs:
-    name: HACS validation
+  marketplace:
+    name: Marketplace catalog validation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: hacs/action@main
         with:
           category: integration
+          comment: false
+
+  hassfest:
+    name: Hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: home-assistant/actions/hassfest@master
 
   lint:
     name: Ruff
@@ -29,12 +40,12 @@ jobs:
           args: format --check .
 
   test:
-    name: Pytest
+    name: Pytest (Home Assistant 2026.11)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
-      - run: pip install pytest-homeassistant-custom-component ruff
+      - run: pip install pytest-homeassistant==2026.11.3 ruff
       - run: pytest tests -v

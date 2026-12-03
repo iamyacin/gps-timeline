@@ -23,25 +23,24 @@ By default, Home Assistant's recorder keeps entity history for only 10 days (`pu
 - **Exposed entity** — each tracked device gets a `device_tracker.*` entity mirroring the latest archived point, usable anywhere in Home Assistant.
 - **Zero dependencies** — pure Python standard library (`sqlite3`), no external databases, add-ons or containers.
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-### HACS (recommended)
+### Marketplace (Home Assistant 2026.11 and later)
 
-Ensure that [HACS](https://hacs.xyz/) is installed
+<a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=iamyacin&repository=gps-timeline&category=integration" target="_blank" rel="noreferrer noopener"><img src="https://my.home-assistant.io/badges/marketplace_repository.svg" alt="Open GPS Timeline in your Home Assistant Marketplace." /></a>
 
-<a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=custom-components&repository=places" target="_blank" rel="noreferrer noopener"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open your Home Assistant instance to download the places integration." /></a>
-
-1. Open **HACS → Integrations → ⋮ → Custom repositories**.
-2. Add this repository URL and set the category to **Integration**.
-3. Install **GPS Timeline**, then restart Home Assistant.
+1. Select the badge above, or open **Settings → Marketplace → Add from link** and enter `https://github.com/iamyacin/gps-timeline`.
+2. Install **GPS Timeline**. Home Assistant opens its setup flow automatically; no restart is needed for a first install.
 
 ### Manual
 
-<a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=places" target="_blank" rel="noreferrer noopener"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Open your Home Assistant instance to create a places entry." /></a>
-
 Copy `custom_components/gps_timeline` into the `custom_components` directory of your Home Assistant configuration, then restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
+
+<a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=gps_timeline" target="_blank" rel="noreferrer noopener"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Open your Home Assistant instance to create a GPS Timeline entry." /></a>
 
 1. Go to **Settings → Devices & services → Add integration** and search for **GPS Timeline**.
 2. Pick the entity to track (one entry per device) and optionally select a **Places sensor** and an **activity sensor** to archive alongside it.
@@ -83,7 +82,7 @@ The `history_source` option is **not** part of the official [timeline_card](http
 - **Fork (use this one):** [iamyacin/timeline_card](https://github.com/iamyacin/timeline_card)
 - **Upstream PR (declined):** [konewka17/timeline_card#108](https://github.com/konewka17/timeline_card/pull/108)
 
-To use GPS Timeline with the card, install the fork via HACS (add `iamyacin/timeline_card` as a custom repository with the category **Lovelace**) and configure it as shown above. The fork behaves identically to the upstream card — everything is opt-in and nothing changes unless `history_source: gps_timeline` is set.
+To use GPS Timeline with the card, open **Settings → Marketplace → Add from link**, enter `https://github.com/iamyacin/timeline_card`, install it, and configure it as shown above. The fork behaves identically to the upstream card — everything is opt-in and nothing changes unless `history_source: gps_timeline` is set.
 
 ## Services
 
