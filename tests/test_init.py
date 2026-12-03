@@ -3,10 +3,12 @@ import sqlite3
 
 from homeassistant.components.device_tracker import DATA_COMPONENT
 from homeassistant.helpers import (
+    device_registry as dr,
     entity_registry as er,
     issue_registry as ir,
 )
 from homeassistant.util import dt as dt_util
+import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.gps_timeline.const import (
@@ -187,6 +189,82 @@ async def test_companion_entities_archived(hass):
     assert DOMAIN not in hass.data or "store" not in hass.data[DOMAIN]
 
 
+@pytest.mark.parametrize(
+    "configured",
+    ["sensor.places_phone", "sensor.places_phone_place_name"],
+)
+async def test_places_children_archived_for_any_places_companion(hass, configured):
+    def prepare(entry):
+        register_places_device(
+            hass,
+            entry.entry_id,
+            [
+                "sensor.places_phone",
+                "sensor.places_phone_place_name",
+                "sensor.places_phone_street",
+                "sensor.places_phone_city",
+            ],
+        )
+
+    await setup_entry(hass, places_entity=configured, prepare=prepare)
+
+    hass.states.async_set("sensor.places_phone_place_name", "Starbucks", {})
+    hass.states.async_set("sensor.places_phone_street", "Main Street", {})
+    hass.states.async_set("sensor.places_phone_city", "Berlin", {})
+    await flush_store(hass)
+
+    store = hass.data[DOMAIN]["store"]
+    now = dt_util.utcnow().timestamp()
+    result = await store.async_query_states(
+        [
+            "sensor.places_phone_place_name",
+            "sensor.places_phone_street",
+            "sensor.places_phone_city",
+        ],
+        now - 3600,
+        now + 3600,
+    )
+    assert result["sensor.places_phone_place_name"][0]["s"] == "Starbucks"
+    assert result["sensor.places_phone_street"][0]["s"] == "Main Street"
+    assert result["sensor.places_phone_city"][0]["s"] == "Berlin"
+
+
+async def test_places_child_rename_moves_rows_and_keeps_archiving(hass):
+    def prepare(entry):
+        register_places_device(
+            hass,
+            entry.entry_id,
+            ["sensor.places_phone", "sensor.places_phone_place_name"],
+        )
+
+    await setup_entry(hass, places_entity="sensor.places_phone", prepare=prepare)
+    hass.states.async_set("sensor.places_phone_place_name", "Starbucks", {})
+    await flush_store(hass)
+
+    er.async_get(hass).async_update_entity(
+        "sensor.places_phone_place_name",
+        new_entity_id="sensor.places_phone_place_name_new",
+    )
+    await hass.async_block_till_done()
+
+    store = hass.data[DOMAIN]["store"]
+    now = dt_util.utcnow().timestamp()
+    result = await store.async_query_states(
+        ["sensor.places_phone_place_name_new"], now - 3600, now + 3600
+    )
+    assert result["sensor.places_phone_place_name_new"][0]["s"] == "Starbucks"
+    assert "sensor.places_phone_place_name" not in await store.async_query_states(
+        ["sensor.places_phone_place_name"], now - 3600, now + 3600
+    )
+
+    hass.states.async_set("sensor.places_phone_place_name_new", "Home", {})
+    await flush_store(hass)
+    result = await store.async_query_states(
+        ["sensor.places_phone_place_name_new"], now - 3600, now + 3600
+    )
+    assert result["sensor.places_phone_place_name_new"][-1]["s"] == "Home"
+
+
 async def test_corrupt_db_creates_repair_issue(hass):
     db_path = Path(hass.config.path(DB_DIR_NAME, DB_FILE_NAME))
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -215,11 +293,44 @@ async def test_healthy_db_does_not_create_repair_issue(hass):
     assert (DOMAIN, "corrupt_database") not in registry.issues
 
 
-def register_entity(hass, entity_id, platform="device_tracker", unique_id="phone"):
+def register_entity(
+    hass,
+    entity_id,
+    platform="device_tracker",
+    unique_id="phone",
+    device_id=None,
+    translation_key=None,
+):
     domain, object_id = entity_id.split(".", 1)
     return er.async_get(hass).async_get_or_create(
-        domain, platform, unique_id, suggested_object_id=object_id
+        domain,
+        platform,
+        unique_id,
+        suggested_object_id=object_id,
+        device_id=device_id,
+        translation_key=translation_key,
     )
+
+
+def register_places_device(hass, config_entry_id, entity_ids):
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=config_entry_id,
+        identifiers={("places", "phone")},
+        name="Places Phone",
+    )
+    for entity_id in entity_ids:
+        translation_key = entity_id.removeprefix("sensor.places_phone_")
+        if translation_key == entity_id:
+            translation_key = None
+        register_entity(
+            hass,
+            entity_id,
+            platform="places",
+            unique_id=entity_id.replace(".", "_"),
+            device_id=device.id,
+            translation_key=translation_key,
+        )
+    return device
 
 
 def tracker_id_for(hass, entity_id):

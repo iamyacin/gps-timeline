@@ -101,7 +101,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _clear_stale_data_issues(hass, int(adopt_tracker_id), pre_adopt_entry_id)
 
     listeners = data.setdefault("listeners", {})
-    entity_ids = tracked_entity_ids(entry)
+    entity_ids = tracked_entity_ids(hass, entry)
 
     @callback
     def _handle_state_change(event: Event[EventStateChangedData]) -> None:
@@ -144,7 +144,9 @@ def _handle_entity_registry_update(hass: HomeAssistant, event: Event) -> None:
         return
     old_entity_id = data["changes"]["entity_id"]
     new_entity_id = data["entity_id"]
-    entry = _find_entry_for_entity(hass, old_entity_id)
+    entry = _find_entry_for_entity(hass, new_entity_id) or _find_entry_for_entity(
+        hass, old_entity_id
+    )
     if entry is None:
         return
     hass.async_create_task(
@@ -154,10 +156,10 @@ def _handle_entity_registry_update(hass: HomeAssistant, event: Event) -> None:
 
 def _find_entry_for_entity(hass: HomeAssistant, entity_id: str) -> ConfigEntry | None:
     for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.data.get(CONF_ENTITY_ID, "").lower() == entity_id:
+        if entity_id in tracked_entity_ids(hass, entry):
             return entry
-        for key in (CONF_PLACES_ENTITY, CONF_ACTIVITY_ENTITY):
-            if entry.data.get(key, "").lower() == entity_id:
+        for key in (CONF_ENTITY_ID, CONF_PLACES_ENTITY, CONF_ACTIVITY_ENTITY):
+            if (entry_setting(entry, key) or "").lower() == entity_id:
                 return entry
     return None
 
@@ -173,14 +175,22 @@ async def _async_chase_entity_rename(
     await store.async_rename_entity(old_entity_id, new_entity_id)
 
     data_updates: dict[str, str] = {}
-    if entry.data.get(CONF_ENTITY_ID, "").lower() == old_entity_id:
+    options_updates: dict[str, str] = {}
+    if (entry.data.get(CONF_ENTITY_ID) or "").lower() == old_entity_id:
         data_updates[CONF_ENTITY_ID] = new_entity_id
     for key in (CONF_PLACES_ENTITY, CONF_ACTIVITY_ENTITY):
-        if (entry.data.get(key) or "").lower() == old_entity_id:
+        if key in entry.options:
+            if (entry.options.get(key) or "").lower() == old_entity_id:
+                options_updates[key] = new_entity_id
+        elif (entry.data.get(key) or "").lower() == old_entity_id:
             data_updates[key] = new_entity_id
-    if data_updates:
-        hass.config_entries.async_update_entry(entry, data={**entry.data, **data_updates})
-        hass.config_entries.async_schedule_reload(entry.entry_id)
+    if data_updates or options_updates:
+        hass.config_entries.async_update_entry(
+            entry,
+            data={**entry.data, **data_updates},
+            options={**entry.options, **options_updates},
+        )
+    hass.config_entries.async_schedule_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

@@ -4,6 +4,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 
 from .const import (
     CONF_ACCURACY_THRESHOLD,
@@ -28,12 +29,33 @@ def accuracy_threshold(entry: ConfigEntry) -> float:
     return entry_setting(entry, CONF_ACCURACY_THRESHOLD, DEFAULT_ACCURACY_THRESHOLD)
 
 
-def tracked_entity_ids(entry: ConfigEntry) -> list[str]:
+PLACES_CHILD_KEYS = ("place_name", "street", "street_number", "postal_code", "city")
+
+
+def tracked_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> list[str]:
     entity_ids = [entry.data[CONF_ENTITY_ID]]
-    for key in (CONF_PLACES_ENTITY, CONF_ACTIVITY_ENTITY):
-        companion = entry_setting(entry, key)
-        if companion:
-            entity_ids.append(companion)
+    places_entity = entry_setting(entry, CONF_PLACES_ENTITY)
+    if places_entity:
+        entity_ids.extend(_places_companion_ids(hass, places_entity))
+    activity_entity = entry_setting(entry, CONF_ACTIVITY_ENTITY)
+    if activity_entity:
+        entity_ids.append(activity_entity)
+    return list(dict.fromkeys(entity_ids))
+
+
+def _places_companion_ids(hass: HomeAssistant, entity_id: str) -> list[str]:
+    registry = er.async_get(hass)
+    places_entry = registry.async_get(entity_id)
+    if places_entry is None or places_entry.platform != "places":
+        return [entity_id]
+    entity_ids = [entity_id]
+    for sibling in er.async_entries_for_device(
+        registry, places_entry.device_id, include_disabled_entities=True
+    ):
+        if sibling.platform != "places" or not sibling.entity_id.startswith("sensor."):
+            continue
+        if sibling.translation_key is None or sibling.translation_key in PLACES_CHILD_KEYS:
+            entity_ids.append(sibling.entity_id)
     return entity_ids
 
 
@@ -50,7 +72,7 @@ def live_entity_claims(
     for entry in hass.config_entries.async_entries(DOMAIN):
         if exclude_entry_id and entry.entry_id == exclude_entry_id:
             continue
-        for entity_id in tracked_entity_ids(entry):
+        for entity_id in tracked_entity_ids(hass, entry):
             claims[entity_id.lower()] = entry.entry_id
     return claims
 

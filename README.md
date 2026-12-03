@@ -40,7 +40,7 @@ Copy `custom_components/gps_timeline` into the `custom_components` directory of 
 <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=gps_timeline" target="_blank" rel="noreferrer noopener"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Open your Home Assistant instance to create a GPS Timeline entry." /></a>
 
 1. Go to **Settings → Devices & services → Add integration** and search for **GPS Timeline**.
-2. Pick the entity to track (one entry per device) and optionally select a **Places sensor** and an **activity sensor** to archive alongside it.
+2. Pick the entity to track (one entry per device) and optionally select a **Places sensor** and an **activity sensor** to archive alongside it. For Places v3, selecting the main sensor is enough: its child sensors (place name, street, city, etc.) are archived automatically.
 3. Optionally set a **subject**: what the device tracks (`person`, `topic` or `object`) and its name. Both fields are also available later from the entry's options; the subject appears as attributes on the exposed tracker entity.
 4. Set the **maximum GPS accuracy** (default 100 m): fixes with worse accuracy are ignored. Set it to 0 to keep every fix.
 

@@ -20,7 +20,7 @@ from custom_components.gps_timeline.const import (
     SERVICE_BACKFILL,
     SERVICE_PURGE,
 )
-from tests.test_init import tracker_id_for
+from tests.test_init import register_places_device, tracker_id_for
 
 
 def make_state(entity_id, state, attrs, ts):
@@ -36,7 +36,7 @@ TRACKER_ATTRS = {
 }
 
 
-async def setup_entry(hass):
+async def setup_entry(hass, prepare=None):
     entry = MockConfigEntry(
         domain=DOMAIN,
         data={
@@ -47,6 +47,8 @@ async def setup_entry(hass):
         title="GPS Timeline — Phone",
     )
     entry.add_to_hass(hass)
+    if prepare is not None:
+        prepare(entry)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
@@ -108,6 +110,51 @@ async def test_backfill_imports_recorder_states(hass, monkeypatch):
     states = result["sensor.places_phone"]
     assert len(states) == 1
     assert states[0]["s"] == "Starbucks"
+
+
+async def test_backfill_imports_places_children(hass, monkeypatch):
+    def prepare(entry):
+        register_places_device(
+            hass,
+            entry.entry_id,
+            [
+                "sensor.places_phone",
+                "sensor.places_phone_place_name",
+                "sensor.places_phone_city",
+            ],
+        )
+
+    await setup_entry(hass, prepare=prepare)
+    monkeypatch.setattr(services, "_recorder_instance", lambda hass: FakeRecorderInstance())
+
+    def fake_get_significant_states(
+        hass, start_time=None, end_time=None, entity_ids=None, **kwargs
+    ):
+        assert "sensor.places_phone_place_name" in entity_ids
+        assert "sensor.places_phone_city" in entity_ids
+        return {
+            "device_tracker.phone": [],
+            "sensor.places_phone_place_name": [
+                make_state("sensor.places_phone_place_name", "Starbucks", {}, 1500.0),
+            ],
+            "sensor.places_phone_city": [
+                make_state("sensor.places_phone_city", "Berlin", {}, 1500.0),
+            ],
+        }
+
+    monkeypatch.setattr(services, "get_significant_states", fake_get_significant_states)
+
+    await hass.services.async_call(
+        DOMAIN, SERVICE_BACKFILL, {CONF_ENTITY_ID: "device_tracker.phone"}, blocking=True
+    )
+
+    store = hass.data[DOMAIN]["store"]
+    end = dt_util.utcnow().timestamp() + 10000
+    result = await store.async_query_states(
+        ["sensor.places_phone_place_name", "sensor.places_phone_city"], 0, end
+    )
+    assert result["sensor.places_phone_place_name"][0]["s"] == "Starbucks"
+    assert result["sensor.places_phone_city"][0]["s"] == "Berlin"
 
 
 async def test_backfill_unknown_entity_errors(hass):
