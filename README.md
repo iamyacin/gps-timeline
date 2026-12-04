@@ -89,7 +89,7 @@ Imports existing history from the recorder database into the archive.
 
 | Field | Description |
 |---|---|
-| `entity_id` | A tracker entity configured in GPS Timeline. Its companion sensors are imported as well. |
+| `entity_id` | The source tracker configured in GPS Timeline, or its Timeline mirror entity (`device_tracker.*_gps_timeline`). Its companion sensors are imported as well. |
 | `start_time` | Earliest point to import (default: 10 days before `end_time`). |
 | `end_time` | Latest point to import (default: now). |
 
@@ -107,8 +107,9 @@ Permanently deletes the archived location history of an entity — its points an
 
 | Field | Description |
 |---|---|
-| `entity_id` | The entity whose archived history should be deleted. |
+| `entity_id` | The source tracker configured in GPS Timeline, or its Timeline mirror entity (`device_tracker.*_gps_timeline`), whose archived history should be deleted. |
 
+- Both the source tracker and its integration-created mirror entity resolve to the same archived history.
 - If the entity belongs to a live tracker entry, its history is wiped and the entry is reloaded with an empty timeline; archiving then continues from scratch.
 - If the entity is no longer configured (orphaned archive data), only its archived rows are deleted.
 - The service fails with an error if there is no archived data for the entity or if the store is not running (no tracker is loaded).

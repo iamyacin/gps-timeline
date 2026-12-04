@@ -8,7 +8,7 @@ from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.history import get_significant_states
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
@@ -49,9 +49,23 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def _find_entry(hass: HomeAssistant, entity_id: str):
+    entity_id = entity_id.lower()
+
+    # Direct source match
     for entry in hass.config_entries.async_entries(DOMAIN):
         if entry.data.get(CONF_ENTITY_ID, "").lower() == entity_id:
             return entry
+
+    # Mirror entity match: the integration-created device_tracker points back
+    # to its config entry through the entity registry.
+    registry_entry = er.async_get(hass).async_get(entity_id)
+    if (
+        registry_entry is not None
+        and registry_entry.platform == DOMAIN
+        and registry_entry.config_entry_id is not None
+    ):
+        return hass.config_entries.async_get_entry(registry_entry.config_entry_id)
+
     return None
 
 
@@ -81,6 +95,8 @@ async def _async_handle_backfill(call: ServiceCall) -> None:
     if entry is None:
         raise HomeAssistantError(f"{entity_id} is not tracked by GPS Timeline")
 
+    source_entity_id = entry.data[CONF_ENTITY_ID].lower()
+
     store: Store | None = hass.data[DOMAIN].get("store")
     if store is None:
         raise HomeAssistantError("GPS Timeline store is not available")
@@ -92,7 +108,7 @@ async def _async_handle_backfill(call: ServiceCall) -> None:
     if start_time > end_time:
         raise HomeAssistantError("start_time must be before end_time")
 
-    tracker_id = await store.async_bind_tracker(entry.entry_id, entity_id)
+    tracker_id = await store.async_bind_tracker(entry.entry_id, source_entity_id)
     query_entity_ids = tracked_entity_ids(hass, entry)
     threshold = entry_setting(entry, CONF_ACCURACY_THRESHOLD, DEFAULT_ACCURACY_THRESHOLD)
 
@@ -112,7 +128,7 @@ async def _async_handle_backfill(call: ServiceCall) -> None:
     points: list[tuple[int, tuple]] = []
     states: list[tuple[int, str, tuple]] = []
     for state_entity_id, history_states in result.items():
-        if state_entity_id == entity_id:
+        if state_entity_id.lower() == source_entity_id:
             for state in history_states:
                 if row := normalize_point(state, threshold):
                     points.append((tracker_id, row))
@@ -144,6 +160,10 @@ async def _async_handle_purge(call: ServiceCall) -> None:
             "GPS Timeline store is not available; it only runs while at least"
             " one tracker is loaded"
         )
+
+    entry = _find_entry(hass, entity_id)
+    if entry is not None:
+        entity_id = entry.data[CONF_ENTITY_ID].lower()
 
     tracker = await store.async_get_tracker_by_entity(entity_id)
     if tracker is None:

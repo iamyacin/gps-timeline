@@ -113,8 +113,8 @@
       "description": "Imports existing location history from the Home Assistant recorder database into the GPS Timeline archive.",
       "fields": {
         "entity_id": {
-          "name": "Tracker entity",
-          "description": "The entity tracked by GPS Timeline whose history should be imported."
+          "name": "Tracker or Timeline entity",
+          "description": "The source tracker configured in GPS Timeline, or its Timeline mirror entity (device_tracker.*_gps_timeline), whose history should be imported."
         },
         "start_time": {
           "name": "Start time",
@@ -131,8 +131,8 @@
       "description": "Permanently deletes the archived location history (points and companion states) for an entity. This cannot be undone.",
       "fields": {
         "entity_id": {
-          "name": "Tracker entity",
-          "description": "The entity whose archived history should be deleted. Deleting a live tracker's history reloads it with an empty timeline."
+          "name": "Tracker or Timeline entity",
+          "description": "The source tracker configured in GPS Timeline, or its Timeline mirror entity (device_tracker.*_gps_timeline), whose archived history should be deleted. Deleting a live tracker's history reloads it with an empty timeline."
         }
       }
     }

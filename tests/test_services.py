@@ -3,6 +3,7 @@ import sqlite3
 
 from homeassistant.core import State
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
@@ -52,6 +53,14 @@ async def setup_entry(hass, prepare=None):
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
+
+
+def mirror_entity_for(hass, entry):
+    registry = er.async_get(hass)
+    for registry_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if registry_entry.platform == DOMAIN and registry_entry.domain == "device_tracker":
+            return registry_entry.entity_id
+    return None
 
 
 class FakeRecorderInstance:
@@ -112,6 +121,56 @@ async def test_backfill_imports_recorder_states(hass, monkeypatch):
     assert states[0]["s"] == "Starbucks"
 
 
+async def test_backfill_with_mirror_entity_uses_source(hass, monkeypatch):
+    entry = await setup_entry(hass)
+    mirror_entity_id = mirror_entity_for(hass, entry)
+    assert mirror_entity_id is not None
+    assert mirror_entity_id != "device_tracker.phone"
+
+    monkeypatch.setattr(services, "_recorder_instance", lambda hass: FakeRecorderInstance())
+
+    def fake_get_significant_states(
+        hass, start_time=None, end_time=None, entity_ids=None, **kwargs
+    ):
+        assert "device_tracker.phone" in entity_ids
+        assert mirror_entity_id not in entity_ids
+        return {
+            "device_tracker.phone": [
+                make_state(
+                    "device_tracker.phone",
+                    "not_home",
+                    dict(TRACKER_ATTRS, latitude=50.25, longitude=9.25),
+                    2000.0,
+                ),
+            ],
+            "sensor.places_phone": [
+                make_state(
+                    "sensor.places_phone", "Starbucks", {"place_name": "Starbucks"}, 1500.0
+                ),
+            ],
+        }
+
+    monkeypatch.setattr(services, "get_significant_states", fake_get_significant_states)
+
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_BACKFILL,
+        {CONF_ENTITY_ID: mirror_entity_id},
+        blocking=True,
+    )
+
+    store = hass.data[DOMAIN]["store"]
+    end = dt_util.utcnow().timestamp() + 10000
+    result = await store.async_query_states(
+        ["device_tracker.phone", "sensor.places_phone"], 0, end
+    )
+    assert len(result["device_tracker.phone"]) == 1
+    assert result["device_tracker.phone"][0]["a"]["latitude"] == 50.25
+    assert result["sensor.places_phone"][0]["s"] == "Starbucks"
+    assert mirror_entity_id not in await store.async_query_states([mirror_entity_id], 0, end)
+    assert await store.async_get_tracked_entity_ids() == ["device_tracker.phone"]
+
+
 async def test_backfill_imports_places_children(hass, monkeypatch):
     def prepare(entry):
         register_places_device(
@@ -162,6 +221,28 @@ async def test_backfill_unknown_entity_errors(hass):
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call(
             DOMAIN, SERVICE_BACKFILL, {CONF_ENTITY_ID: "device_tracker.other"}, blocking=True
+        )
+
+
+async def test_backfill_unrelated_registry_entity_errors(hass):
+    await setup_entry(hass)
+    unrelated = er.async_get(hass).async_get_or_create(
+        "device_tracker",
+        "other_integration",
+        "unrelated",
+        suggested_object_id="unrelated",
+    )
+    assert unrelated.entity_id == "device_tracker.unrelated"
+
+    with pytest.raises(
+        HomeAssistantError,
+        match=r"device_tracker\.unrelated is not tracked by GPS Timeline",
+    ):
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_BACKFILL,
+            {CONF_ENTITY_ID: unrelated.entity_id},
+            blocking=True,
         )
 
 
@@ -279,6 +360,70 @@ async def test_purge_service_wipes_live_entry_history(hass):
     assert conn.execute("SELECT COUNT(*) FROM trackers").fetchone()[0] == 1
     conn.close()
     assert DOMAIN in hass.data and "store" in hass.data[DOMAIN]
+
+
+async def test_purge_with_mirror_entity_maps_to_source(hass):
+    phone_entry = await setup_entry(hass)
+    mirror_entity_id = mirror_entity_for(hass, phone_entry)
+    assert mirror_entity_id is not None
+
+    tablet_entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_ENTITY_ID: "device_tracker.tablet",
+            CONF_PLACES_ENTITY: None,
+            CONF_ACTIVITY_ENTITY: None,
+            CONF_ACCURACY_THRESHOLD: 100,
+        },
+        title="GPS Timeline — Tablet",
+    )
+    tablet_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(tablet_entry.entry_id)
+    await hass.async_block_till_done()
+
+    hass.states.async_set("device_tracker.phone", "not_home", TRACKER_ATTRS)
+    hass.states.async_set("sensor.places_phone", "Starbucks", {"place_name": "Starbucks"})
+    hass.states.async_set(
+        "device_tracker.tablet",
+        "home",
+        {**TRACKER_ATTRS, "latitude": 51.0, "longitude": 9.0},
+    )
+    store = hass.data[DOMAIN]["store"]
+    await store.async_flush()
+
+    tablet_tracker_id = tracker_id_for(hass, "device_tracker.tablet")
+    assert tablet_tracker_id is not None
+    assert tracker_id_for(hass, mirror_entity_id) is None
+
+    await hass.services.async_call(
+        DOMAIN, SERVICE_PURGE, {CONF_ENTITY_ID: mirror_entity_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+    phone_tracker_id = tracker_id_for(hass, "device_tracker.phone")
+    assert phone_tracker_id is not None
+    assert tracker_id_for(hass, "device_tracker.tablet") == tablet_tracker_id
+
+    conn = sqlite3.connect(str(Path(hass.config.path(DB_DIR_NAME, DB_FILE_NAME))))
+    assert (
+        conn.execute(
+            "SELECT COUNT(*) FROM points WHERE tracker_id = ?", (phone_tracker_id,)
+        ).fetchone()[0]
+        == 0
+    )
+    assert (
+        conn.execute(
+            "SELECT COUNT(*) FROM entity_states WHERE tracker_id = ?", (phone_tracker_id,)
+        ).fetchone()[0]
+        == 0
+    )
+    assert (
+        conn.execute(
+            "SELECT COUNT(*) FROM points WHERE tracker_id = ?", (tablet_tracker_id,)
+        ).fetchone()[0]
+        == 1
+    )
+    conn.close()
 
 
 async def test_purge_service_clears_stale_adoption_provenance(hass):
