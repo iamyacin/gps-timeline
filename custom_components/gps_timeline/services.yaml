@@ -35,7 +35,8 @@ purge:
   description: >-
     Permanently deletes the archived location history (points and companion
     states) for an entity. This cannot be undone. Deleting a live tracker's
-    history reloads it with an empty timeline.
+    history reloads it with an empty timeline. Restricted to administrators;
+    automations can still call it.
   fields:
     entity_id:
       name: Tracker or Timeline entity

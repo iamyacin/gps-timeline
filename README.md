@@ -113,6 +113,7 @@ Permanently deletes the archived location history of an entity — its points an
 - If the entity belongs to a live tracker entry, its history is wiped and the entry is reloaded with an empty timeline; archiving then continues from scratch.
 - If the entity is no longer configured (orphaned archive data), only its archived rows are deleted.
 - The service fails with an error if there is no archived data for the entity or if the store is not running (no tracker is loaded).
+- Only administrators can call it; automations can still call it because they run without a user.
 
 This is the manual counterpart of the confirmations in the UI: when you remove a tracker entry, a repair issue asks whether to also delete its archived data (kept by default), so the service is mainly useful for scripted cleanups in automations.
 

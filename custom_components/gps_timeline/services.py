@@ -9,6 +9,7 @@ from homeassistant.components.recorder.history import get_significant_states
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
@@ -83,8 +84,8 @@ def async_register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, SERVICE_BACKFILL, _async_handle_backfill, schema=BACKFILL_SCHEMA
     )
-    hass.services.async_register(
-        DOMAIN, SERVICE_PURGE, _async_handle_purge, schema=PURGE_SCHEMA
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_PURGE, _async_handle_purge, schema=PURGE_SCHEMA
     )
 
 

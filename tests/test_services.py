@@ -1,8 +1,8 @@
 from pathlib import Path
 import sqlite3
 
-from homeassistant.core import State
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.core import Context, State
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 import pytest
@@ -317,6 +317,38 @@ async def test_purge_service_purges_orphan(hass):
     conn = sqlite3.connect(str(Path(hass.config.path(DB_DIR_NAME, DB_FILE_NAME))))
     assert conn.execute("SELECT COUNT(*) FROM trackers").fetchone()[0] == 1
     assert conn.execute("SELECT COUNT(*) FROM points").fetchone()[0] == 1
+    conn.close()
+
+
+async def test_purge_service_requires_admin(hass, hass_read_only_user, hass_admin_user):
+    await setup_entry(hass)
+    hass.states.async_set("device_tracker.phone", "not_home", TRACKER_ATTRS)
+    await hass.data[DOMAIN]["store"].async_flush()
+
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_PURGE,
+            {CONF_ENTITY_ID: "device_tracker.phone"},
+            blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
+
+    conn = sqlite3.connect(str(Path(hass.config.path(DB_DIR_NAME, DB_FILE_NAME))))
+    assert conn.execute("SELECT COUNT(*) FROM points").fetchone()[0] == 1
+    conn.close()
+
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_PURGE,
+        {CONF_ENTITY_ID: "device_tracker.phone"},
+        blocking=True,
+        context=Context(user_id=hass_admin_user.id),
+    )
+    await hass.async_block_till_done()
+
+    conn = sqlite3.connect(str(Path(hass.config.path(DB_DIR_NAME, DB_FILE_NAME))))
+    assert conn.execute("SELECT COUNT(*) FROM points").fetchone()[0] == 0
     conn.close()
 
 
