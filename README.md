@@ -2,7 +2,7 @@
 
 <img src="https://raw.githubusercontent.com/iamyacin/gps-timeline/main/custom_components/gps_timeline/brand/logo.png" alt="GPS Timeline" width="200">
 
-**GPS Timeline** is a Home Assistant integration that archives the location history of your trackers into a dedicated SQLite database that is **only deleted when you confirm it**, and serves that history back to dashboards through a WebSocket API — unlocking unlimited history depth for the [Location Timeline Card](https://community.home-assistant.io/t/location-timeline-card-to-easily-show-location-history/989513).
+**GPS Timeline** is a Home Assistant integration that archives the location history of your trackers into a dedicated SQLite database that is **only deleted when you confirm it**, and serves that history back to dashboards through a WebSocket API — unlocking unlimited history depth for the [GPS Timeline Card](https://github.com/iamyacin/gps-timeline-card).
 
 By default, Home Assistant's recorder keeps entity history for only 10 days (`purge_keep_days`), and there is no per-entity retention option. GPS Timeline fixes that for location data: every GPS fix is stored in its own SQLite database with full attribute fidelity and stays there forever.
 
@@ -53,33 +53,28 @@ Repeat for each additional person or device. Deleting an entry removes the liste
 
 Existing databases from earlier versions migrate transparently on upgrade — no data is lost and no action is needed.
 
-## Use with the Location Timeline Card
+## Use with the GPS Timeline Card
 
-The card reads history through Home Assistant's `history/history_during_period` WebSocket command, which is served from the purged recorder database. A `history_source` option in the card redirects that query to GPS Timeline:
+<a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=iamyacin&repository=gps-timeline-card&category=plugin" target="_blank" rel="noreferrer noopener"><img src="https://my.home-assistant.io/badges/marketplace_repository.svg" alt="Open GPS Timeline Card in your Home Assistant Marketplace." /></a>
+
+[GPS Timeline Card](https://github.com/iamyacin/gps-timeline-card) is a custom Lovelace card that builds a daily timeline and map from the history archived by this integration. Install it from the Marketplace (or HACS on Home Assistant 2026.10), or open **Settings → Marketplace → Add from link** and enter `https://github.com/iamyacin/gps-timeline-card`.
 
 ```yaml
 type: custom:location-timeline-card
-entity:
-  - device_tracker.my_phone
-history_source: gps_timeline
-places_entity:
-  - sensor.places_my_phone
+entities:
+  - entity: device_tracker.my_phone
+    places_entity: sensor.places_my_phone
 ```
 
-- The card keeps pointing at the same entity IDs — GPS Timeline serves the data transparently.
-- `history_source: gps_timeline` activates the backend; when the flag is not set (or the integration is not installed), the card behaves exactly as before.
-- Companion `places_entity`/`activity_entity` queries are served from the archive too, so old days still show place names and activities.
+- Add a GPS Timeline config entry for every tracked entity you configure in the card.
+- The card always reads history from the GPS Timeline archive; it does not query the Home Assistant Recorder.
+- Select the same Places and activity sensors in the GPS Timeline config entry so their history is archived alongside the GPS points. For Places v3, selecting the main sensor is enough.
+- Run `gps_timeline.backfill` after installing to import existing Recorder history; only archived history is shown.
+- You can point the card at either the original tracker entity or the exposed `device_tracker.*` mirror entity — both work.
 
-You can point the card at either the original tracker entity or the exposed `device_tracker.*` entity — both work.
+### About the card
 
-### About the card fork
-
-The `history_source` option is **not** part of the official [timeline_card](https://github.com/konewka17/timeline_card). I opened a pull request upstream ([konewka17/timeline_card#108](https://github.com/konewka17/timeline_card/pull/108)) to add it as an opt-in, non-breaking option that unlocks unlimited history depth instead of the recorder's 10-day window, but the card owner declined it for now. So I maintain a fully tested fork of the card with the GPS Timeline support included:
-
-- **Fork (use this one):** [iamyacin/timeline_card](https://github.com/iamyacin/timeline_card)
-- **Upstream PR (declined):** [konewka17/timeline_card#108](https://github.com/konewka17/timeline_card/pull/108)
-
-To use GPS Timeline with the card, open **Settings → Marketplace → Add from link**, enter `https://github.com/iamyacin/timeline_card`, install it, and configure it as shown above. The fork behaves identically to the upstream card — everything is opt-in and nothing changes unless `history_source: gps_timeline` is set.
+GPS Timeline Card was originally a fork of [Location Timeline Card](https://github.com/konewka17/timeline_card) adding GPS Timeline support as an opt-in option. That option was not accepted upstream ([konewka17/timeline_card#108](https://github.com/konewka17/timeline_card/pull/108)), so the card is now maintained separately as [GPS Timeline Card](https://github.com/iamyacin/gps-timeline-card) and dedicated to GPS Timeline.
 
 ## Services
 
