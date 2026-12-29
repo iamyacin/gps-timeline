@@ -35,16 +35,14 @@ jobs:
           CARD_TAG: ${{ inputs.card_tag }}
         run: |
           if [ -z "$CARD_TAG" ]; then
-            RELEASE=$(curl -fsSL -H "Accept: application/vnd.github+json" \
-              https://api.github.com/repos/iamyacin/gps-timeline-card/releases/latest)
+            ASSET_URL="https://github.com/iamyacin/gps-timeline-card/releases/latest/download/gps-timeline-card.js"
+            REDIRECT=$(curl -fsSI -o /dev/null -w '%{redirect_url}' "$ASSET_URL")
+            CARD_TAG=$(printf '%s' "$REDIRECT" | sed -n 's#.*/releases/download/\([^/]*\)/.*#\1#p')
           else
-            RELEASE=$(curl -fsSL -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/iamyacin/gps-timeline-card/releases/tags/${CARD_TAG}")
+            ASSET_URL="https://github.com/iamyacin/gps-timeline-card/releases/download/${CARD_TAG}/gps-timeline-card.js"
           fi
-          CARD_TAG=$(jq -r '.tag_name // empty' <<<"$RELEASE")
-          ASSET_URL=$(jq -r '.assets[]? | select(.name == "gps-timeline-card.js") | .browser_download_url' <<<"$RELEASE" | head -n1)
-          if [ -z "$CARD_TAG" ] || [ -z "$ASSET_URL" ] || [ "$ASSET_URL" = "null" ]; then
-            echo "::error::Could not resolve the gps-timeline-card.js release asset"
+          if [ -z "$CARD_TAG" ]; then
+            echo "::error::Could not resolve the latest GPS Timeline Card release"
             exit 1
           fi
           echo "tag=$CARD_TAG" >> "$GITHUB_OUTPUT"
