@@ -597,12 +597,13 @@ function buildPlaceIntervals(placeStates, placesChildStates) {
             const state = series[key].findLast((other) => other.lu <= time);
             return state ? toValue(state) : null;
         };
+        const city = value("city");
         return {
             start: time * 1000,
             end: (times[index + 1] ?? Infinity) * 1000,
-            // v3 main sensor state = display-options string; child sensor wins.
-            name: value("place_name") || value("place", placeDisplayName),
-            address: formatAddress(value("street"), value("street_number"), value("postal_code"), value("city")),
+            // v3 main sensor state = display-options string; child sensors win.
+            name: value("place_name") || value("place", placeDisplayName) || city,
+            address: formatAddress(value("street"), value("street_number"), value("postal_code"), city),
         };
     });
 }
