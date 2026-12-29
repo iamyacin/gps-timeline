@@ -11,6 +11,7 @@ from homeassistant.helpers.entity_registry import EVENT_ENTITY_REGISTRY_UPDATED
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.issue_registry import IssueSeverity
 
+from .card import async_register_card
 from .const import (
     CONF_ACTIVITY_ENTITY,
     CONF_ATTACH_TRACKER_ID,
@@ -59,6 +60,7 @@ def _update_corrupt_db_issue(hass: HomeAssistant, store: Store) -> None:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     data = hass.data.setdefault(DOMAIN, {})
+    await async_register_card(hass)
     store: Store | None = data.get("store")
     if store is None:
         store = Store(hass, hass.config.path(DB_DIR_NAME, DB_FILE_NAME))

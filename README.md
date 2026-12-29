@@ -18,6 +18,7 @@ By default, Home Assistant's recorder keeps entity history for only 10 days (`pu
 - **Backfill** — import up to 10 days of existing recorder history with one service call, so there is no gap when you start.
 - **Junk filtering** — fixes whose GPS accuracy is worse than a configurable threshold are skipped; coordinates are stored rounded to 6 decimals (~11 cm precision).
 - **Exposed entity** — each tracked device gets a `device_tracker.*` entity mirroring the latest archived point, usable anywhere in Home Assistant.
+- **Bundled dashboard card** — ships the GPS Timeline Card, serves it from a static path and registers it as a dashboard resource automatically.
 - **Zero dependencies** — pure Python standard library (`sqlite3`), no external databases, add-ons or containers.
 
 <!-- ha-marketplace:exclude-start -->
@@ -55,9 +56,17 @@ Existing databases from earlier versions migrate transparently on upgrade — no
 
 ## Use with the GPS Timeline Card
 
-<a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=iamyacin&repository=gps-timeline-card&category=plugin" target="_blank" rel="noreferrer noopener"><img src="https://my.home-assistant.io/badges/marketplace_repository.svg" alt="Open GPS Timeline Card in your Home Assistant Marketplace." /></a>
+GPS Timeline bundles the [GPS Timeline Card](https://github.com/iamyacin/gps-timeline-card), a custom Lovelace card that builds a daily timeline and map from the history archived by this integration. No separate card install is needed.
 
-[GPS Timeline Card](https://github.com/iamyacin/gps-timeline-card) is a custom Lovelace card that builds a daily timeline and map from the history archived by this integration. Install it from the Marketplace (or HACS on Home Assistant 2026.10), or open **Settings → Marketplace → Add from link** and enter `https://github.com/iamyacin/gps-timeline-card`.
+The card is served at `/gps_timeline_card/gps-timeline-card.js`. When dashboard resources are stored in Home Assistant (the default), the integration registers it as a module resource automatically on setup and updates the resource URL with each integration release. If dashboard resources are managed in YAML, add it manually:
+
+```yaml
+resources:
+  - url: /gps_timeline_card/gps-timeline-card.js
+    type: module
+```
+
+Configure the card:
 
 ```yaml
 type: custom:location-timeline-card
@@ -72,9 +81,11 @@ entities:
 - Run `gps_timeline.backfill` after installing to import existing Recorder history; only archived history is shown.
 - You can point the card at either the original tracker entity or the exposed `device_tracker.*` mirror entity — both work.
 
-### About the card
+### Card source and license
 
-GPS Timeline Card was originally a fork of [Location Timeline Card](https://github.com/konewka17/timeline_card) adding GPS Timeline support as an opt-in option. That option was not accepted upstream ([konewka17/timeline_card#108](https://github.com/konewka17/timeline_card/pull/108)), so the card is now maintained separately as [GPS Timeline Card](https://github.com/iamyacin/gps-timeline-card) and dedicated to GPS Timeline.
+The card source and standalone releases live at [iamyacin/gps-timeline-card](https://github.com/iamyacin/gps-timeline-card). It was originally a fork of [Location Timeline Card](https://github.com/konewka17/timeline_card) adding GPS Timeline support as an opt-in option; that option was not accepted upstream ([konewka17/timeline_card#108](https://github.com/konewka17/timeline_card/pull/108)), so the card is now maintained as GPS Timeline Card dedicated to this integration.
+
+The GPS Timeline integration is licensed under MIT (see [LICENSE](LICENSE)). The bundled card is licensed under GPL-3.0, and its vendored Home Assistant frontend map code under Apache-2.0; the license texts ship with the card in `custom_components/gps_timeline/www/` (`LICENSE-GPL-3.0` and `LICENSE-Apache-2.0`).
 
 ## Services
 
