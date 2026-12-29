@@ -1,0 +1,130 @@
+name: Sync GPS Timeline Card
+
+on:
+  workflow_dispatch:
+    inputs:
+      card_tag:
+        description: Card release tag to bundle (empty for latest)
+        required: false
+        type: string
+      bump:
+        description: Version bump for GPS Timeline
+        required: true
+        default: patch
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+  schedule:
+    - cron: "0 4 * * *"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Resolve card release
+        id: card
+        env:
+          CARD_TAG: ${{ inputs.card_tag }}
+        run: |
+          if [ -z "$CARD_TAG" ]; then
+            RELEASE=$(curl -fsSL -H "Accept: application/vnd.github+json" \
+              https://api.github.com/repos/iamyacin/gps-timeline-card/releases/latest)
+          else
+            RELEASE=$(curl -fsSL -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/iamyacin/gps-timeline-card/releases/tags/${CARD_TAG}")
+          fi
+          CARD_TAG=$(jq -r '.tag_name // empty' <<<"$RELEASE")
+          ASSET_URL=$(jq -r '.assets[]? | select(.name == "gps-timeline-card.js") | .browser_download_url' <<<"$RELEASE" | head -n1)
+          if [ -z "$CARD_TAG" ] || [ -z "$ASSET_URL" ] || [ "$ASSET_URL" = "null" ]; then
+            echo "::error::Could not resolve the gps-timeline-card.js release asset"
+            exit 1
+          fi
+          echo "tag=$CARD_TAG" >> "$GITHUB_OUTPUT"
+          echo "asset_url=$ASSET_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Download card and licenses
+        id: sync
+        env:
+          CARD_TAG: ${{ steps.card.outputs.tag }}
+          ASSET_URL: ${{ steps.card.outputs.asset_url }}
+        run: |
+          WWW=custom_components/gps_timeline/www
+          curl -fsSL "$ASSET_URL" -o "$WWW/gps-timeline-card.js"
+          grep -q 'location-timeline-card' "$WWW/gps-timeline-card.js"
+          curl -fsSL "https://raw.githubusercontent.com/iamyacin/gps-timeline-card/${CARD_TAG}/LICENSE" \
+            -o "$WWW/LICENSE-GPL-3.0"
+          curl -fsSL "https://raw.githubusercontent.com/iamyacin/gps-timeline-card/${CARD_TAG}/src/ha-frontend/LICENSE.md" \
+            -o "$WWW/LICENSE-Apache-2.0"
+          cat > "$WWW/README.md" <<EOF
+          # Bundled GPS Timeline Card
+
+          \`gps-timeline-card.js\` is the built frontend card served by this integration.
+
+          - Source repository: https://github.com/iamyacin/gps-timeline-card (${CARD_TAG})
+          - Card license: GPL-3.0, see [LICENSE-GPL-3.0](LICENSE-GPL-3.0)
+          - Home Assistant frontend map code: Apache-2.0, see [LICENSE-Apache-2.0](LICENSE-Apache-2.0)
+          EOF
+          if [ -z "$(git status --porcelain -- "$WWW")" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "GPS Timeline Card is already up to date with ${CARD_TAG}"
+            exit 0
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Bump integration version
+        id: bump
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          BUMP: ${{ inputs.bump || 'patch' }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          path = Path("custom_components/gps_timeline/manifest.json")
+          text = path.read_text()
+          current = json.loads(text)["version"]
+          major, minor, patch = (int(part) for part in current.split("."))
+          bump = os.environ["BUMP"]
+          if bump == "major":
+              major, minor, patch = major + 1, 0, 0
+          elif bump == "minor":
+              minor, patch = minor + 1, 0
+          elif bump == "patch":
+              patch += 1
+          else:
+              raise SystemExit(f"Unknown bump type: {bump}")
+          version = f"{major}.{minor}.{patch}"
+          path.write_text(re.sub(r'("version":\s*")[^"]+(")', rf"\g<1>{version}\g<2>", text, count=1))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"version={version}\n")
+          print(f"Bumped manifest version {current} -> {version}")
+          PY
+
+      - name: Create pull request
+        if: steps.sync.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: sync-card-${{ steps.card.outputs.tag }}
+          delete-branch: true
+          commit-message: "chore: bundle GPS Timeline Card ${{ steps.card.outputs.tag }}"
+          title: "chore: bundle GPS Timeline Card ${{ steps.card.outputs.tag }}"
+          body: |
+            Bundles GPS Timeline Card ${{ steps.card.outputs.tag }} and bumps GPS Timeline to ${{ steps.bump.outputs.version }}.
+
+            - Card release: https://github.com/iamyacin/gps-timeline-card/releases/tag/${{ steps.card.outputs.tag }}
+            - Synced `gps-timeline-card.js`, GPL-3.0 and Apache-2.0 license files, and `www/README.md`
+            - Updated `custom_components/gps_timeline/manifest.json` to `${{ steps.bump.outputs.version }}`
+
+            After merging, publish the GPS Timeline release with tag `${{ steps.bump.outputs.version }}`.
