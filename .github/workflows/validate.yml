@@ -47,5 +47,6 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
-      - run: pip install pytest-homeassistant==2026.11.3 ruff
+      # pytest-homeassistant 2026.11.3 patches habluetooth.util.recover_adapter, removed in habluetooth 10.
+      - run: pip install pytest-homeassistant==2026.11.3 habluetooth==7.1.2 ruff
       - run: pytest tests -v
